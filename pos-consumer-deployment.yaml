@@ -1,0 +1,43 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: pos-consumer
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: pos-consumer
+  template:
+    metadata:
+      labels:
+        app: pos-consumer
+    spec:
+      containers:
+      - name: consumer
+        image: pos-rabbitmq-consumer:17.0
+        imagePullPolicy: Never
+        env:
+        - name: DB_HOST
+          value: postgres-service
+        - name: DB_PORT
+          value: "5432"
+        - name: DB_NAME
+          value: odoo_master
+        - name: DB_USER
+          value: odoo
+        - name: DB_PASSWORD
+          value: odoo123
+        - name: RABBITMQ_HOST
+          value: rabbitmq-service
+        - name: RABBITMQ_PORT
+          value: "5672"
+        - name: RABBITMQ_USER
+          valueFrom:
+            secretKeyRef:
+              name: pos-rabbitmq-credentials
+              key: username
+        - name: RABBITMQ_PASSWORD
+          valueFrom:
+            secretKeyRef:
+              name: pos-rabbitmq-credentials
+              key: password

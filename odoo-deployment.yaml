@@ -1,0 +1,96 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: odoo-pos
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: odoo-pos
+  template:
+    metadata:
+      labels:
+        app: odoo-pos
+    spec:
+      containers:
+      - name: odoo
+        image: odoo-rabbitmq:17.0
+        imagePullPolicy: Never
+        args:
+        - odoo
+        - --workers=2
+        - --gevent-port=8072
+        - --proxy-mode
+        env:
+        - name: HOST
+          value: postgres-service
+        - name: PORT
+          value: "5432"
+        - name: USER
+          value: odoo
+        - name: PASSWORD
+          value: odoo123
+        - name: RABBITMQ_HOST
+          value: rabbitmq-service
+        - name: RABBITMQ_PORT
+          value: "5672"
+        - name: RABBITMQ_USER
+          valueFrom:
+            secretKeyRef:
+              name: pos-rabbitmq-credentials
+              key: username
+        - name: RABBITMQ_PASSWORD
+          valueFrom:
+            secretKeyRef:
+              name: pos-rabbitmq-credentials
+              key: password
+        ports:
+        - containerPort: 8069
+          name: http
+        - containerPort: 8072
+          name: gevent
+        resources:
+          limits:
+            memory: "2Gi"
+            cpu: "1"
+          requests:
+            memory: "512Mi"
+            cpu: "250m"
+      - name: websocket-proxy
+        image: nginx:1.27-alpine
+        ports:
+        - containerPort: 8080
+          name: proxy
+        readinessProbe:
+          httpGet:
+            path: /web/login
+            port: proxy
+          periodSeconds: 10
+          timeoutSeconds: 5
+        resources:
+          limits:
+            cpu: "100m"
+            memory: "64Mi"
+          requests:
+            cpu: "25m"
+            memory: "32Mi"
+        volumeMounts:
+        - name: odoo-proxy-config
+          mountPath: /etc/nginx/conf.d
+          readOnly: true
+      volumes:
+      - name: odoo-proxy-config
+        configMap:
+          name: odoo-proxy-config
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: odoo-service
+spec:
+  selector:
+    app: odoo-pos
+  ports:
+  - port: 8069
+    targetPort: proxy
+  type: NodePort
